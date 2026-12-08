@@ -176,13 +176,39 @@ class Mapa:
         tipo = self.tipo(x, y)
         return tipo == "segura" or tipo == "visitada"
 
-    def fronteira(self):
+    def tem_perigo_ao_lado(self, x, y):
+        for vizinha_x, vizinha_y in self.vizinhas(x, y):
+            tipo = self.tipos[vizinha_x][vizinha_y]
+            if tipo in ("talvez_poco", "poco", "talvez_teleporte", "teleporte"):
+                return True
+        return False
+
+    def casas_do_tipo(self, tipo_procurado):
         casas = []
         for x in range(config.LARGURA_MAPA):
             for y in range(config.ALTURA_MAPA):
-                if self.tipos[x][y] == "segura":
+                if self.tipos[x][y] == tipo_procurado:
                     casas.append((x, y))
         return casas
+
+    def casas_seguras_alcancaveis(self, x, y):
+        alcancaveis = set()
+        alcancaveis.add((x, y))
+        para_visitar = [(x, y)]
+
+        while len(para_visitar) > 0:
+            atual_x, atual_y = para_visitar.pop()
+            for vizinha in self.vizinhas(atual_x, atual_y):
+                if vizinha in alcancaveis:
+                    continue
+                if self.eh_seguro(vizinha[0], vizinha[1]):
+                    alcancaveis.add(vizinha)
+                    para_visitar.append(vizinha)
+
+        return alcancaveis
+
+    def fronteira(self):
+        return self.casas_do_tipo("segura")
 
     def powerups_conhecidos(self):
         return sorted(self.powerups)

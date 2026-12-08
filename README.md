@@ -37,7 +37,7 @@ Os parâmetros ficam em `config.py`. O log aparece na tela e também é salvo em
 ### Formato do log
 
 ```
-15:15:59 [0:03:26] (26,0) east - energia=100 - pontos=0 - obs=- - modo=PROVISORIO - acao=andar
+15:15:59 [0:03:26] (26,0) east - energia=100 - pontos=0 - obs=- - modo=EXPLORAR - acao=andar
 ```
 
 Cada linha mostra: tempo de jogo, posição e direção, energia, pontos, observações, modo do agente e ação enviada.
@@ -52,10 +52,11 @@ Na pasta do repositório:
 py -3.11 -m unittest discover testes
 ```
 
-Ou, de qualquer pasta, rodando o arquivo de teste direto (no VS Code, botão ▶ com `testes/teste_mapa.py` aberto):
+Ou, de qualquer pasta, rodando um arquivo de teste direto (no VS Code, botão ▶ com o arquivo aberto):
 
 ```powershell
 py -3.11 testes/teste_mapa.py
+py -3.11 testes/teste_busca.py
 ```
 
 Os testes não usam o servidor.
@@ -90,7 +91,7 @@ O `HandleClient` recebe as mensagens numa thread própria; o `bot.py` só coloca
 - Se a posição pula mais de uma casa depois de andar, a casa em que o bot ia entrar é `teleporte`.
 - Powerups (`redLight`) vistos ficam guardados até o bot passar pela casa e não ver mais a luz.
 
-O agente só anda para casas `segura` ou `visitada`. Se nenhuma vizinha é segura, ele fica parado.
+O agente só passa por casas `segura` ou `visitada`. A única exceção é o modo ARRISCAR, explicado abaixo.
 
 Símbolos do mapa no log:
 
@@ -103,6 +104,25 @@ Símbolos do mapa no log:
 - `P` poço
 - `T` teletransporte
 - espaço: desconhecida
+
+## Busca A* e exploração
+
+`busca.py` acha o caminho mais barato com A\*:
+
+- O estado é `(x, y, direção)`, porque virar também custa uma ação.
+- Ações: andar, andar de ré, virar à esquerda e virar à direita, todas com custo 1.
+- Passar ao lado de uma casa suspeita custa `CUSTO_EXTRA_PERTO_DE_PERIGO` (1) a mais.
+- Só passa por casas seguras; a casa de destino pode não ser segura (usado no modo ARRISCAR).
+- Heurística: distância de Manhattan até o destino mais próximo. A busca aceita vários destinos e devolve o caminho para o mais barato.
+
+Em `agente.py`, a cada ação, nesta ordem:
+
+1. **COLETAR:** em cima de `blueLight` ou `redLight`, pega. Em `weakLight`, tenta pegar uma única vez por casa.
+2. Se há um plano, confere se ele continua valendo. O plano é refeito quando aparece `blocked`, quando a posição ou a direção não são as esperadas, ou quando alguma casa do caminho deixou de ser segura.
+3. Se o bot fica `LIMITE_DE_ACOES_PARADO` (8) ações sem sair da casa, desiste do alvo atual até o fim da partida.
+4. **EXPLORAR:** sem plano, escolhe entre as `ALVOS_CANDIDATOS` (10) casas seguras não visitadas mais próximas, e alcançáveis, a mais barata pelo A\*.
+5. **ARRISCAR:** sem casa segura para explorar, vai para a casa suspeita de menor risco: talvez teletransporte, depois teletransporte conhecido, depois talvez poço. Nunca entra em poço certo.
+6. **PARADO:** sem nenhuma das opções acima, não faz nada.
 
 ## Comportamento do servidor
 
