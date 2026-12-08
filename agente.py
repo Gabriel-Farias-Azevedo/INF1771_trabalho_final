@@ -2,6 +2,7 @@ import random
 
 import config
 import log
+from mapa import Mapa
 
 class Agente:
 
@@ -17,12 +18,14 @@ class Agente:
         self.ultima_acao = config.NENHUMA
         self.proximas_acoes = []
         self.ultima_posicao_que_peguei = None
+        self.mapa = Mapa()
 
     def nova_partida(self):
         self.estado = "ready"
         self.ultima_acao = config.NENHUMA
         self.proximas_acoes = []
         self.ultima_posicao_que_peguei = None
+        self.mapa.nova_partida()
 
     def atualizar_status(self, mensagem):
         self.x = int(mensagem[1])
@@ -39,6 +42,7 @@ class Agente:
 
     def decidir(self, observacoes):
         if self.estado == "game":
+            self.mapa.atualizar(self.x, self.y, self.direcao, self.ultima_acao, observacoes)
             acao = self.decisao_provisoria(observacoes)
         else:
             acao = config.NENHUMA
@@ -52,35 +56,38 @@ class Agente:
         ve_item = ("blueLight" in observacoes
                    or "redLight" in observacoes
                    or "weakLight" in observacoes)
-        sente_perigo = "breeze" in observacoes or "flash" in observacoes
 
         if ve_item and self.ultima_posicao_que_peguei != posicao:
             self.proximas_acoes = []
             self.ultima_posicao_que_peguei = posicao
             return config.PEGAR
 
-        if "blocked" in observacoes:
-            self.proximas_acoes = []
-            return self.virar_para_um_lado_qualquer()
-
-        if sente_perigo:
-            if self.ultima_acao == config.ANDAR:
-                self.proximas_acoes = [self.virar_para_um_lado_qualquer()]
-                return config.ANDAR_RE
-
-            if self.ultima_acao == config.VIRAR_ESQUERDA or self.ultima_acao == config.VIRAR_DIREITA:
-                return config.ANDAR
-
-            self.proximas_acoes = []
-            return self.virar_para_um_lado_qualquer()
-
         if len(self.proximas_acoes) > 0:
             return self.proximas_acoes.pop(0)
 
-        if random.random() < 0.1:
-            return self.virar_para_um_lado_qualquer()
+        frente_segura = self.casa_segura_para(self.direcao)
+        if frente_segura and random.random() >= 0.1:
+            return config.ANDAR
 
-        return config.ANDAR
+        lados_seguros = []
+        if self.casa_segura_para(config.ESQUERDA_DE[self.direcao]):
+            lados_seguros.append(config.VIRAR_ESQUERDA)
+        if self.casa_segura_para(config.DIREITA_DE[self.direcao]):
+            lados_seguros.append(config.VIRAR_DIREITA)
 
-    def virar_para_um_lado_qualquer(self):
-        return random.choice([config.VIRAR_ESQUERDA, config.VIRAR_DIREITA])
+        if len(lados_seguros) > 0:
+            return random.choice(lados_seguros)
+
+        if frente_segura:
+            return config.ANDAR
+
+        atras = config.DIREITA_DE[config.DIREITA_DE[self.direcao]]
+        if self.casa_segura_para(atras):
+            self.proximas_acoes = [config.VIRAR_DIREITA]
+            return config.VIRAR_DIREITA
+
+        return config.NENHUMA
+
+    def casa_segura_para(self, direcao):
+        dx, dy = config.DIRECOES[direcao]
+        return self.mapa.eh_seguro(self.x + dx, self.y + dy)

@@ -117,6 +117,8 @@ class Bot:
 
         novo_estado = mensagem[1]
         if novo_estado != self.estado_do_jogo:
+            if self.estado_do_jogo == "Game":
+                log.escrever(self.agente.mapa.desenhar())
             log.escrever("Jogo passou para " + novo_estado)
             self.agente.nova_partida()
             self.eventos = []

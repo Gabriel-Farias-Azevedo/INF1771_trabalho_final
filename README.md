@@ -1,17 +1,38 @@
 # INF1771 – Desafio dos Drones
 
+## Integrantes
+
+- Gabriel Farias - 2320463
+- Kalline Barreto - 2320623
+- Lúcio Campos - 2320955
+- Maria Laura - 2320467
+
+## Repositório
+
+https://github.com/Gabriel-Farias-Azevedo/INF1771_trabalho_final
+
+## Sobre o projeto
+
+Trabalho final de INF1771 - Inteligência Artificial (PUC-Rio). O objetivo é programar a inteligência de um drone que se conecta ao servidor do jogo por socket TCP/IP (porta 8888) e disputa a partida contra os drones dos outros grupos. O drone não conhece o mapa: a cada passo ele só recebe o que os sensores percebem (brisa perto de poço, flash perto de teletransporte, luzes de itens, passos e inimigo na mira). Com isso ele precisa juntar o maior número de pontos pegando tesouros, evitando poços e enfrentando os outros drones. O programa mostra na tela um log de todas as ações.
+
+Dividimos o trabalho em quatro partes, uma por integrante, cada uma num commit:
+
+1. Gabriel Farias: conexão com o servidor e log das ações.
+2. Kalline Barreto: base de conhecimento do mapa (Lógica).
+3. Lúcio Campos: busca A\* e exploração do mapa.
+4. Maria Laura: máquina de estados, combate e documentação.
+
 ## Como rodar
 
-Requer **Python 3.11**: 
-    `.pyc` do devkit do professor só funcionam nessa versão.
+Usamos **Python 3.11**, porque os arquivos do devkit da disciplina vêm compilados (`.pyc`) e só rodam nessa versão.
 
 Na pasta do repositório:
 
 ```powershell
 py -3.11 main.py
 ```
-parâmetros ficam em `config.py`.
-Log aparece na tela e também é gravado em `logs/partida_<data>.log`.
+
+Os parâmetros ficam em `config.py`. O log aparece na tela e também é salvo em `logs/partida_<data>.log`.
 
 ### Formato do log
 
@@ -21,9 +42,27 @@ Log aparece na tela e também é gravado em `logs/partida_<data>.log`.
 
 Cada linha mostra: tempo de jogo, posição e direção, energia, pontos, observações, modo do agente e ação enviada.
 
+No fim de cada partida o log também mostra o mapa que o bot conhece.
+
+### Testes
+
+Na pasta do repositório:
+
+```powershell
+py -3.11 -m unittest discover testes
+```
+
+Ou, de qualquer pasta, rodando o arquivo de teste direto (no VS Code, botão ▶ com `testes/teste_mapa.py` aberto):
+
+```powershell
+py -3.11 testes/teste_mapa.py
+```
+
+Os testes não usam o servidor.
+
 ### Pasta `devkit/`
 
-O professor disponibilizou estes arquivos apenas compilados (`.pyc`), por isso só funcionam no Python 3.11.
+Esses arquivos vieram com o devkit da disciplina, só compilados (`.pyc`), por isso funcionam apenas no Python 3.11.
 
 - `HandleClient.pyc`: cliente TCP. Conecta ao servidor, envia os comandos e recebe as respostas numa thread própria. Usado em `bot.py`.
 - `ScoreBoard.pyc`: uma linha do placar (nome, conectado, pontos, energia). Usado em `bot.py`.
@@ -39,6 +78,31 @@ O professor disponibilizou estes arquivos apenas compilados (`.pyc`), por isso s
 4. Espera `INTERVALO` (0,1 s) e repete.
 
 O `HandleClient` recebe as mensagens numa thread própria; o `bot.py` só coloca cada mensagem numa fila e lê dessa fila no ciclo acima. Mensagens que chegam fora de ordem (`hit`, `damage`, entrada de jogadores, placar) são tratadas enquanto o bot espera a resposta que pediu.
+
+## Mapa (base de conhecimento)
+
+`mapa.py` guarda o que o bot sabe de cada casa do mapa e deduz onde é seguro andar, como no mundo do Wumpus:
+
+- A casa onde o bot está fica `visitada`.
+- Sem `breeze` na casa atual, nenhuma vizinha é poço. Sem `flash`, nenhuma vizinha é teletransporte. Uma casa livre das duas suspeitas fica `segura`.
+- Com `breeze`, as vizinhas que ainda podem ser poço ficam `talvez_poco`. Se, em volta de uma casa com brisa, só sobrar uma vizinha possível, ela é `poco` com certeza. O mesmo vale para `flash` e `teleporte`.
+- `blocked` depois de andar marca a casa da frente como `parede` (de ré, a de trás). Fora dos limites do mapa também conta como parede.
+- Se a posição pula mais de uma casa depois de andar, a casa em que o bot ia entrar é `teleporte`.
+- Powerups (`redLight`) vistos ficam guardados até o bot passar pela casa e não ver mais a luz.
+
+O agente só anda para casas `segura` ou `visitada`. Se nenhuma vizinha é segura, ele fica parado.
+
+Símbolos do mapa no log:
+
+- `@` bot
+- `$` item visto
+- `.` visitada
+- `:` segura, ainda não visitada
+- `#` parede
+- `?` talvez poço ou talvez teletransporte
+- `P` poço
+- `T` teletransporte
+- espaço: desconhecida
 
 ## Comportamento do servidor
 
