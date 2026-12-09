@@ -64,6 +64,8 @@ class Agente:
         self.acoes_na_partida += 1
         self.contar_acoes_parado()
         self.lembrar_visita_a_itens()
+        if (self.x, self.y) != self.ultima_posicao_que_peguei:
+            self.ultima_posicao_que_peguei = None
 
         distancia_do_inimigo = self.distancia_do_inimigo(observacoes)
         energia_baixa = self.energia < config.ENERGIA_BAIXA

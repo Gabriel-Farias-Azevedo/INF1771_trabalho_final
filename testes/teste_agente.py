@@ -84,6 +84,18 @@ class TesteAgente(unittest.TestCase):
         self.assertEqual(agente.modo, "COLETAR")
         self.assertEqual(acao, config.PEGAR)
 
+    def test_pega_tesouro_de_novo_ao_voltar_para_a_mesma_casa(self):
+        agente = criar_agente(10, 10, "north", 100)
+
+        self.assertEqual(agente.decidir(["blueLight"]), config.PEGAR)
+        self.assertNotEqual(agente.decidir(["blueLight"]), config.PEGAR)
+
+        agente.atualizar_status(["s", 10, 11, "north", "game", 1000, 100])
+        agente.decidir([])
+
+        agente.atualizar_status(["s", 10, 10, "north", "game", 1000, 100])
+        self.assertEqual(agente.decidir(["blueLight"]), config.PEGAR)
+
     def test_nao_pega_powerup_com_energia_cheia(self):
         agente = criar_agente(10, 10, "north", 100)
 
