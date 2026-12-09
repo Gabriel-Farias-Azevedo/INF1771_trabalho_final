@@ -22,6 +22,26 @@ Dividimos o trabalho em quatro partes, uma por integrante, cada uma num commit:
 3. Lúcio Campos: busca A\* e exploração do mapa.
 4. Maria Laura: máquina de estados, combate e documentação.
 
+Bot que joga o Desafio dos Drones no servidor da disciplina: explora o mapa sem cair em poços, pega tesouros e powerups e enfrenta os outros bots.
+
+## Técnicas de IA usadas
+
+- **Lógica (base de conhecimento estilo Wumpus):** `mapa.py` deduz, a partir de `breeze`, `flash` e `blocked`, quais casas são seguras, quais podem ter poço ou teletransporte e quais têm com certeza.
+- **Busca A\*:** `busca.py` acha o caminho mais barato até um destino, contando que virar também custa uma ação.
+- **Máquina de estados:** `agente.py` escolhe a cada ação um modo (FUGIR, ATACAR, COLETAR, RECUPERAR, REVISITAR, EXPLORAR, ARRISCAR ou PARADO), e cada modo decide a ação.
+
+## Arquivos
+
+- `main.py`: ponto de entrada.
+- `bot.py`: conversa com o servidor, chama o agente e envia a ação.
+- `agente.py`: máquina de estados.
+- `mapa.py`: base de conhecimento do mapa.
+- `busca.py`: A\*.
+- `config.py`: parâmetros.
+- `log.py`: log na tela e em arquivo.
+- `devkit/`: arquivos do professor.
+- `testes/`: testes do mapa, da busca e do agente.
+
 ## Como rodar
 
 Usamos **Python 3.11**, porque os arquivos do devkit da disciplina vêm compilados (`.pyc`) e só rodam nessa versão.
@@ -57,6 +77,7 @@ Ou, de qualquer pasta, rodando um arquivo de teste direto (no VS Code, botão �
 ```powershell
 py -3.11 testes/teste_mapa.py
 py -3.11 testes/teste_busca.py
+py -3.11 testes/teste_agente.py
 ```
 
 Os testes não usam o servidor.
@@ -80,6 +101,8 @@ Esses arquivos vieram com o devkit da disciplina, só compilados (`.pyc`), por i
 
 O `HandleClient` recebe as mensagens numa thread própria; o `bot.py` só coloca cada mensagem numa fila e lê dessa fila no ciclo acima. Mensagens que chegam fora de ordem (`hit`, `damage`, entrada de jogadores, placar) são tratadas enquanto o bot espera a resposta que pediu.
 
+A luz fraca aparece no enunciado como `weaklight`, tudo minúsculo; o bot aceita `weaklight` e `weakLight`.
+
 ## Mapa (base de conhecimento)
 
 `mapa.py` guarda o que o bot sabe de cada casa do mapa e deduz onde é seguro andar, como no mundo do Wumpus:
@@ -89,9 +112,9 @@ O `HandleClient` recebe as mensagens numa thread própria; o `bot.py` só coloca
 - Com `breeze`, as vizinhas que ainda podem ser poço ficam `talvez_poco`. Se, em volta de uma casa com brisa, só sobrar uma vizinha possível, ela é `poco` com certeza. O mesmo vale para `flash` e `teleporte`.
 - `blocked` depois de andar marca a casa da frente como `parede` (de ré, a de trás). Fora dos limites do mapa também conta como parede.
 - Se a posição pula mais de uma casa depois de andar, a casa em que o bot ia entrar é `teleporte`.
-- Powerups (`redLight`) vistos ficam guardados até o bot passar pela casa e não ver mais a luz.
+- Os lugares onde já apareceu tesouro (`blueLight`) ou powerup (`redLight`) ficam guardados até o fim da partida, porque os itens reaparecem no mesmo lugar depois de um tempo.
 
-O agente só passa por casas `segura` ou `visitada`. A única exceção é o modo ARRISCAR, explicado abaixo.
+O agente só passa por casas `segura` ou `visitada`. A única exceção é o modo ARRISCAR, explicado mais abaixo.
 
 Símbolos do mapa no log:
 
@@ -105,7 +128,7 @@ Símbolos do mapa no log:
 - `T` teletransporte
 - espaço: desconhecida
 
-## Busca A* e exploração
+## Busca A\*
 
 `busca.py` acha o caminho mais barato com A\*:
 
@@ -115,14 +138,60 @@ Símbolos do mapa no log:
 - Só passa por casas seguras; a casa de destino pode não ser segura (usado no modo ARRISCAR).
 - Heurística: distância de Manhattan até o destino mais próximo. A busca aceita vários destinos e devolve o caminho para o mais barato.
 
-Em `agente.py`, a cada ação, nesta ordem:
+## Máquina de estados
 
-1. **COLETAR:** em cima de `blueLight` ou `redLight`, pega. Em `weakLight`, tenta pegar uma única vez por casa.
-2. Se há um plano, confere se ele continua valendo. O plano é refeito quando aparece `blocked`, quando a posição ou a direção não são as esperadas, ou quando alguma casa do caminho deixou de ser segura.
-3. Se o bot fica `LIMITE_DE_ACOES_PARADO` (8) ações sem sair da casa, desiste do alvo atual até o fim da partida.
-4. **EXPLORAR:** sem plano, escolhe entre as `ALVOS_CANDIDATOS` (10) casas seguras não visitadas mais próximas, e alcançáveis, a mais barata pelo A\*.
-5. **ARRISCAR:** sem casa segura para explorar, vai para a casa suspeita de menor risco: talvez teletransporte, depois teletransporte conhecido, depois talvez poço. Nunca entra em poço certo.
-6. **PARADO:** sem nenhuma das opções acima, não faz nada.
+A cada ação o agente confere os modos de cima para baixo e fica no primeiro que se aplica:
+
+```
+FUGIR       levou tiro, energia < 40 e nenhum inimigo na mira
+   ↓ senão
+ATACAR      inimigo na mira a até 6 casas e energia >= 40: atira
+            ouviu passos ou levou tiro sem ver ninguém: vira para procurar (até 3 vezes)
+   ↓ senão
+COLETAR     em cima de tesouro, de powerup (se falta energia) ou de luz fraca ainda não tentada
+   ↓ senão
+RECUPERAR   energia < 40 e há lugar de powerup conhecido
+   ↓ senão
+REVISITAR   lugar de tesouro a até 8 casas, que não foi visitado nas últimas 150 ações
+   ↓ senão
+EXPLORAR    casa segura ainda não visitada
+   ↓ senão
+REVISITAR   qualquer lugar de tesouro alcançável, que não foi visitado nas últimas 150 ações
+   ↓ senão
+ARRISCAR    casa suspeita de menor risco
+   ↓ senão
+PARADO      não faz nada
+```
+
+- **FUGIR:** vai pelo A\* até uma casa segura a pelo menos `DISTANCIA_DE_FUGA` (6) casas de distância e segue esse caminho até o fim.
+- **ATACAR:** cada tiro custa 10 pontos e matar dá 1000, então vale atirar quando o inimigo está perto. Com energia baixa o bot não entra em troca de tiros.
+- **COLETAR:** pegar custa 5 pontos mesmo sem item, por isso o bot não pega powerup com energia cheia e tenta cada luz fraca uma única vez.
+- **RECUPERAR, REVISITAR e EXPLORAR:** escolhem um destino e vão até ele pelo A\*. O plano é refeito quando aparece `blocked`, quando a posição ou a direção não são as esperadas, ou quando alguma casa do caminho deixou de ser segura. Se o bot fica `LIMITE_DE_ACOES_PARADO` (8) ações sem sair da casa, desiste do destino até o fim da partida.
+- **ARRISCAR:** só entra quando não há mais nada a fazer. Ordem de risco: talvez teletransporte, depois teletransporte conhecido, depois talvez poço. Talvez poço só é arriscado se o bot não conhece nenhum tesouro para revisitar. Nunca entra em poço certo.
+
+## Parâmetros
+
+Todos ficam em `config.py`:
+
+- `ENERGIA_BAIXA = 40`: abaixo disso o bot foge de tiros, não ataca e procura powerup.
+- `ALCANCE_TIRO = 6`: distância máxima do inimigo para atirar.
+- `VIRADAS_PARA_PROCURAR = 3`: quantas vezes vira para procurar quem atirou ou quem está perto.
+- `DISTANCIA_DE_FUGA = 6`: distância mínima da casa escolhida para fugir.
+- `DISTANCIA_PARA_DESVIAR = 8`: até que distância um tesouro conhecido interrompe a exploração.
+- `ESPERA_PARA_VOLTAR_AO_ITEM = 150`: ações até voltar a um lugar de item já visitado.
+- `CUSTO_EXTRA_PERTO_DE_PERIGO = 1`: custo a mais, no A\*, de passar ao lado de casa suspeita.
+- `ALVOS_CANDIDATOS = 10`: quantas casas mais próximas entram na busca de cada vez.
+- `LIMITE_DE_ACOES_PARADO = 8`: ações sem sair da casa até desistir do destino.
+
+## Resultados das partidas de teste
+
+No servidor de treino, partidas de cerca de 5 min:
+
+- **Commit 2** (só o mapa, andando ao acaso por casas seguras): 4438 pontos na partida.
+- **Commit 3** (A\* e exploração): 6917 pontos, explorando quase o mapa inteiro sem cair em poço.
+- **Commit 4** (máquina de estados): 16102 pontos, entrando na partida já com 1 min 23 s de jogo. Na partida seguinte, 14673 pontos com 2 min 23 s de jogo, com 10 tiros acertados em outro bot e nenhum recebido. O bot voltou 22 vezes a lugares de tesouro conhecidos e pegou o item de novo.
+
+Os modos FUGIR e RECUPERAR não chegaram a ser usados no servidor, porque a energia não caiu abaixo de 40. Eles foram conferidos pelos testes em `testes/teste_agente.py`.
 
 ## Comportamento do servidor
 
@@ -137,3 +206,4 @@ Medido no servidor de treino (`atari.icad.puc-rio.br`):
 - **Respostas:** os comandos de ação (andar, virar, atirar, pegar) não têm resposta; o resultado aparece nas próximas observações. Em `Ready` o servidor não responde ao pedido de observações.
 - **Placar:** o servidor envia o placar a todos os jogadores sempre que alguém o pede; por isso o bot só imprime o placar a cada 5 s.
 - **Ritmo:** com `INTERVALO = 0,1` o bot faz cerca de 9 ações por segundo, e o servidor aceita todas.
+- **Itens:** tesouros e powerups reaparecem no mesmo lugar depois de algum tempo (o mesmo lugar foi coletado duas vezes com 22 s de diferença).

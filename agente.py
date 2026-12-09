@@ -26,6 +26,9 @@ class Agente:
         self.acoes_parado = 0
         self.alvos_ignorados = set()
         self.luzes_fracas_tentadas = set()
+        self.acoes_na_partida = 0
+        self.ultima_visita_ao_local = {}
+        self.viradas_procurando = 0
         self.esquecer_plano()
         self.mapa.nova_partida()
 
@@ -58,38 +61,120 @@ class Agente:
         return acao
 
     def escolher_acao(self, observacoes):
+        self.acoes_na_partida += 1
         self.contar_acoes_parado()
-        posicao = (self.x, self.y)
+        self.lembrar_visita_a_itens()
 
-        ve_item = "blueLight" in observacoes or "redLight" in observacoes
-        ve_item_incerto = "weakLight" in observacoes
-
-        if ve_item and self.ultima_posicao_que_peguei != posicao:
-            return self.pegar()
-
-        if ve_item_incerto and posicao not in self.luzes_fracas_tentadas:
-            self.luzes_fracas_tentadas.add(posicao)
-            return self.pegar()
+        distancia_do_inimigo = self.distancia_do_inimigo(observacoes)
+        energia_baixa = self.energia < config.ENERGIA_BAIXA
+        levou_tiro = "damage" in observacoes
+        ouviu_passos = "steps" in observacoes
 
         if self.plano_precisa_ser_refeito(observacoes):
             self.esquecer_plano()
 
         if self.acoes_parado >= config.LIMITE_DE_ACOES_PARADO and self.alvo is not None:
-            log.escrever("Travado em " + str(posicao) + ", desistindo do alvo " + str(self.alvo))
+            log.escrever("Travado em " + str((self.x, self.y)) + ", desistindo do alvo " + str(self.alvo))
             self.alvos_ignorados.add(self.alvo)
             self.esquecer_plano()
             self.acoes_parado = 0
 
-        if len(self.plano) == 0:
+        if levou_tiro and energia_baixa and distancia_do_inimigo is None:
+            if self.modo != "FUGIR" or len(self.plano) == 0:
+                self.planejar_fuga()
+
+        if self.modo == "FUGIR" and len(self.plano) > 0:
+            return self.seguir_plano()
+
+        if not energia_baixa:
+            if distancia_do_inimigo is not None and distancia_do_inimigo <= config.ALCANCE_TIRO:
+                self.esquecer_plano()
+                self.modo = "ATACAR"
+                return config.ATIRAR
+
+            if levou_tiro or ouviu_passos:
+                if self.viradas_procurando < config.VIRADAS_PARA_PROCURAR:
+                    self.viradas_procurando += 1
+                    self.esquecer_plano()
+                    self.modo = "ATACAR"
+                    return config.VIRAR_DIREITA
+
+        if not levou_tiro and not ouviu_passos:
+            self.viradas_procurando = 0
+
+        if self.deve_pegar_item(observacoes):
+            return self.pegar()
+
+        if energia_baixa:
+            if self.modo != "RECUPERAR" or len(self.plano) == 0:
+                powerups = self.locais_prontos(self.mapa.powerups_conhecidos())
+                if self.planejar_ate(powerups):
+                    self.modo = "RECUPERAR"
+
+            if self.modo == "RECUPERAR" and len(self.plano) > 0:
+                return self.seguir_plano()
+
+        if len(self.plano) == 0 or self.modo not in ("EXPLORAR", "REVISITAR", "ARRISCAR"):
             self.planejar()
 
         if len(self.plano) == 0:
             self.modo = "PARADO"
             return config.NENHUMA
 
+        return self.seguir_plano()
+
+    def seguir_plano(self):
         acao = self.plano.pop(0)
         self.estado_esperado = busca.simular(self.x, self.y, self.direcao, acao)
         return acao
+
+    def distancia_do_inimigo(self, observacoes):
+        for observacao in observacoes:
+            if observacao.startswith("enemy#"):
+                return int(observacao.split("#")[1])
+        return None
+
+    def deve_pegar_item(self, observacoes):
+        posicao = (self.x, self.y)
+
+        if "blueLight" in observacoes and self.ultima_posicao_que_peguei != posicao:
+            return True
+
+        if "redLight" in observacoes and self.energia < 100 and self.ultima_posicao_que_peguei != posicao:
+            return True
+
+        if "weakLight" in observacoes and posicao not in self.luzes_fracas_tentadas:
+            self.luzes_fracas_tentadas.add(posicao)
+            return True
+
+        return False
+
+    def lembrar_visita_a_itens(self):
+        posicao = (self.x, self.y)
+        if posicao in self.mapa.locais_de_tesouro or posicao in self.mapa.locais_de_powerup:
+            self.ultima_visita_ao_local[posicao] = self.acoes_na_partida
+
+    def locais_prontos(self, locais):
+        prontos = []
+        for local in locais:
+            if local not in self.ultima_visita_ao_local:
+                prontos.append(local)
+            elif self.acoes_na_partida - self.ultima_visita_ao_local[local] >= config.ESPERA_PARA_VOLTAR_AO_ITEM:
+                prontos.append(local)
+        return prontos
+
+    def planejar_fuga(self):
+        self.esquecer_plano()
+        alcancaveis = self.mapa.casas_seguras_alcancaveis(self.x, self.y)
+
+        longe = []
+        for casa in alcancaveis:
+            if self.distancia_ate(casa) >= config.DISTANCIA_DE_FUGA:
+                longe.append(casa)
+
+        if self.planejar_ate(longe):
+            self.modo = "FUGIR"
+            log.escrever("Energia baixa e levando tiro, fugindo para " + str(self.alvo))
 
     def pegar(self):
         self.ultima_posicao_que_peguei = (self.x, self.y)
@@ -135,6 +220,18 @@ class Agente:
         self.esquecer_plano()
         alcancaveis = self.mapa.casas_seguras_alcancaveis(self.x, self.y)
 
+        tesouros = []
+        tesouros_perto = []
+        for local in self.locais_prontos(self.mapa.tesouros_conhecidos()):
+            if local in alcancaveis:
+                tesouros.append(local)
+                if self.distancia_ate(local) <= config.DISTANCIA_PARA_DESVIAR:
+                    tesouros_perto.append(local)
+
+        if self.planejar_ate(tesouros_perto):
+            self.modo = "REVISITAR"
+            return
+
         fronteira = []
         for casa in self.mapa.fronteira():
             if casa in alcancaveis and casa not in self.alvos_ignorados:
@@ -144,7 +241,15 @@ class Agente:
             self.modo = "EXPLORAR"
             return
 
-        for tipo in ["talvez_teleporte", "teleporte", "talvez_poco"]:
+        if self.planejar_ate(tesouros):
+            self.modo = "REVISITAR"
+            return
+
+        tipos_arriscados = ["talvez_teleporte", "teleporte"]
+        if len(self.mapa.tesouros_conhecidos()) == 0:
+            tipos_arriscados.append("talvez_poco")
+
+        for tipo in tipos_arriscados:
             arriscadas = []
             for casa in self.mapa.casas_do_tipo(tipo):
                 if casa in self.alvos_ignorados:

@@ -133,6 +133,8 @@ class Bot:
 
         for item in mensagem[1].split(","):
             item = item.strip()
+            if item == "weaklight":
+                item = "weakLight"
             if item != "":
                 observacoes.append(item)
         return observacoes

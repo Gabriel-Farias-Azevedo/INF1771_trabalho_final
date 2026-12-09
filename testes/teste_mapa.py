@@ -90,13 +90,19 @@ class TesteMapa(unittest.TestCase):
         self.assertEqual(self.mapa.tipo(config.LARGURA_MAPA, 0), "parede")
         self.assertFalse(self.mapa.eh_seguro(0, -1))
 
-    def test_powerup_fica_na_memoria_ate_ser_pego(self):
+    def test_local_de_powerup_fica_na_memoria_depois_de_pego(self):
         self.mapa.atualizar(3, 3, "east", config.NENHUMA, ["redLight"])
+        self.mapa.atualizar(3, 3, "east", config.PEGAR, [])
         self.mapa.atualizar(4, 3, "east", config.ANDAR, [])
-        self.assertEqual(self.mapa.powerups_conhecidos(), [(3, 3)])
 
-        self.mapa.atualizar(3, 3, "east", config.ANDAR_RE, [])
-        self.assertEqual(self.mapa.powerups_conhecidos(), [])
+        self.assertEqual(self.mapa.powerups_conhecidos(), [(3, 3)])
+        self.assertEqual(self.mapa.tesouros_conhecidos(), [])
+
+    def test_local_de_tesouro_fica_na_memoria(self):
+        self.mapa.atualizar(3, 3, "east", config.NENHUMA, ["blueLight"])
+        self.mapa.atualizar(4, 3, "east", config.ANDAR, [])
+
+        self.assertEqual(self.mapa.tesouros_conhecidos(), [(3, 3)])
 
     def test_fronteira_tem_so_casas_seguras_nao_visitadas(self):
         self.mapa.atualizar(10, 10, "north", config.NENHUMA, [])
@@ -116,6 +122,7 @@ class TesteMapa(unittest.TestCase):
         self.assertEqual(self.mapa.tipo(10, 10), "desconhecida")
         self.assertEqual(self.mapa.fronteira(), [])
         self.assertEqual(self.mapa.powerups_conhecidos(), [])
+        self.assertEqual(self.mapa.tesouros_conhecidos(), [])
 
     def test_desenho_mostra_bot_parede_e_item(self):
         self.mapa.atualizar(1, 0, "west", config.NENHUMA, ["blueLight"])

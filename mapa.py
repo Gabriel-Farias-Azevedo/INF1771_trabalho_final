@@ -23,7 +23,8 @@ class Mapa:
         self.pocos = set()
         self.teleportes = set()
         self.itens = set()
-        self.powerups = set()
+        self.locais_de_tesouro = set()
+        self.locais_de_powerup = set()
         self.posicao_atual = None
 
     def atualizar(self, x, y, direcao, ultima_acao, observacoes):
@@ -98,10 +99,11 @@ class Mapa:
         else:
             self.itens.discard((x, y))
 
+        if "blueLight" in observacoes:
+            self.locais_de_tesouro.add((x, y))
+
         if "redLight" in observacoes:
-            self.powerups.add((x, y))
-        else:
-            self.powerups.discard((x, y))
+            self.locais_de_powerup.add((x, y))
 
     def deduzir_pocos_e_teleportes(self):
         for casa in self.casas_com_brisa:
@@ -211,7 +213,10 @@ class Mapa:
         return self.casas_do_tipo("segura")
 
     def powerups_conhecidos(self):
-        return sorted(self.powerups)
+        return sorted(self.locais_de_powerup)
+
+    def tesouros_conhecidos(self):
+        return sorted(self.locais_de_tesouro)
 
     def desenhar(self):
         simbolos = {
